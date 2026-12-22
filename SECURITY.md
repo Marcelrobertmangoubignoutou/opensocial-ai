@@ -10,6 +10,10 @@ N’incluez pas de mots de passe, de jetons actifs ni de données personnelles d
 
 Cette version est un outil de développement local à utilisateur unique. Elle ne comprend pas de comptes, d’isolation entre utilisateurs, de stockage de jetons sociaux ou de publication vers des plateformes. Ne l’exposez pas comme service public.
 
-Les formulaires de brouillon utilisent un jeton CSRF de session; les entrées sont validées avant l’enregistrement SQLite; les requêtes SQL sont paramétrées et les valeurs de modèle sont échappées par Jinja. Ces contrôles ne remplacent pas une authentification ou une revue de sécurité de production.
+Les formulaires utilisent un jeton CSRF de session; les entrées sont validées avant l’enregistrement SQLite; les requêtes SQL sont paramétrées et les valeurs de modèle sont échappées par Jinja. Les médias sont enregistrés hors du dossier statique sous un nom aléatoire et servis avec un type contrôlé et `X-Content-Type-Options: nosniff`. Les images autorisées sont décodées, limitées en dimensions, réencodées et privées de leurs métadonnées. Les vidéos sont limitées en taille et identifiées par leur en-tête de conteneur, mais leur flux complet n’est pas analysé par un décodeur vidéo. Ces contrôles ne remplacent pas une authentification ou une revue de sécurité de production.
 
-Les fichiers importés et les services IA ne sont pas encore implémentés. Leur sécurité doit être évaluée avant leur ajout; aucun fichier arbitraire ne doit être accepté et aucune clé de fournisseur ne doit être intégrée au dépôt.
+Les services IA et les connexions sociales ne sont pas encore implémentés. Leur sécurité doit être évaluée avant leur ajout; aucune clé de fournisseur ne doit être intégrée au dépôt.
+
+## Avis de dépendance connu
+
+L’audit local `pip-audit -l` du 22 décembre 2026 signale CVE-2026-137940 pour Pillow 13.0.0. L’avis concerne `ImageMath` lorsqu’une division entière ou un modulo est appliqué à une image hostile; le projet n’importe ni n’appelle `ImageMath`, refuse les TIFF et n’effectue pas cette opération. L’avis ne publie pas encore de version corrigée. Pillow reste nécessaire pour valider et assainir les images autorisées; réévaluer cet avis lors d’une nouvelle version de Pillow.
