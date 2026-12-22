@@ -16,7 +16,10 @@ def _client(tmp_path, **config):
         "MEDIA_STORAGE_DIR": str(tmp_path / "private-media"),
         **config,
     })
-    return app, app.test_client()
+    client = app.test_client()
+    token = _token(client, "/auth/register")
+    client.post("/auth/register", data={"_csrf_token": token, "email": "media@example.com", "password": "media-test-password"})
+    return app, client
 
 
 def _token(client, path="/media"):
@@ -131,6 +134,8 @@ def test_media_association_survives_app_restart(tmp_path):
         "MEDIA_STORAGE_DIR": app.config["MEDIA_STORAGE_DIR"],
     })
     restarted_client = restarted_app.test_client()
+    token = _token(restarted_client, "/auth/login")
+    restarted_client.post("/auth/login", data={"_csrf_token": token, "email": "media@example.com", "password": "media-test-password"})
     detail = restarted_client.get("/posts/1")
     assert detail.status_code == 200
     assert "photo.png" in detail.get_data(as_text=True)
@@ -183,6 +188,6 @@ def test_ai_studio_discloses_missing_provider_without_generation(tmp_path):
     body = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "Images · indisponible" in body
-    assert "Vidéos · indisponible" in body
-    assert "Aucune génération ni dépense n’est lancée." in body
+    assert "OPENAI_API_KEY" in body
+    assert "Générer avec l’IA" in body
+    assert "Images et vidéos IA" in body
