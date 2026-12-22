@@ -1,20 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Publications — OpenSocial AI{% endblock %}
+{% block context_label %}Publications{% endblock %}
 {% block content %}
-  <div class="eyebrow">Bibliothèque de contenus</div>
-  <h1>Publications</h1>
-  <p class="muted">Les contenus créés ici sont enregistrés comme brouillons. Rien n’est envoyé aux réseaux sociaux.</p>
-  <div class="actions"><a class="button primary" href="{{ url_for('posts.create_post') }}">Créer un brouillon</a></div>
-  {% if posts %}
-    <div class="grid">
-      {% for post in posts %}
-        <a class="card post-link" href="{{ url_for('posts.detail', post_id=post.id) }}">
-          <div class="meta"><span class="badge">{{ platforms[post.platform] }}</span><span>{{ statuses[post.status] }}</span></div>
-          <h2>{{ post.title }}</h2>
-          <p class="muted">{{ post.content|truncate(180) }}</p>
-          <p class="muted">Modifié {{ post.updated_at }}</p>
-        </a>
-      {% endfor %}
-    </div>
-  {% else %}<article class="card"><p class="muted">Aucune publication enregistrée.</p></article>{% endif %}
+  <header class="page-heading"><p class="eyebrow">Espace de publication</p><h1>Publications</h1><p class="page-intro">Retrouvez vos contenus enregistrés et leur état réel. Les nouveaux contenus sont des brouillons locaux tant qu’aucun compte social n’est connecté.</p><div class="actions"><a class="button primary" href="{{ url_for('posts.create_post') }}"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Créer un brouillon</a><a class="button" href="{{ url_for('workspace.calendar') }}">Ouvrir le calendrier</a></div></header>
+  {% if posts %}<div class="publication-list">
+    {% for post in posts %}<a class="card post-link publication-card" href="{{ url_for('posts.detail', post_id=post.id) }}">
+      <div class="publication-card-top"><span class="badge">{{ platforms[post.platform] }}</span><span class="badge {% if post.status == 'published' %}success{% elif post.status == 'failed' %}danger{% elif post.status in ['scheduled', 'processing'] %}warning{% else %}neutral{% endif %}">{{ statuses[post.status] }}</span></div>
+      <h2>{{ post.title }}</h2><p class="muted">{{ post.content|truncate(180) }}</p><div class="meta"><span>Modifié {{ post.updated_at }}</span><span>·</span><span>Ouvrir le détail →</span></div>
+    </a>{% endfor %}
+  </div>{% else %}
+    <div class="empty-state"><span class="empty-icon"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 3.2h7l3.2 3.2v10.4H5V3.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M11.7 3.5v3.2h3.1M7.5 10h5M7.5 13h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><h3>Aucune publication enregistrée</h3><p>Créez un brouillon pour conserver un texte et ses médias dans cette instance locale.</p><a class="button primary" href="{{ url_for('posts.create_post') }}" style="margin-top:16px">Créer un brouillon</a></div>
+  {% endif %}
 {% endblock %}
