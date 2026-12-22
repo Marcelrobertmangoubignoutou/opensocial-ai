@@ -1,22 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Création multimédia IA — OpenSocial AI{% endblock %}
+{% block title %}Studio IA — OpenSocial AI{% endblock %}
+{% block context_label %}Studio IA{% endblock %}
 {% block content %}
-  <div class="eyebrow">Studio créatif</div>
-  <h1>Création multimédia avec IA</h1>
-  <p class="muted">Aucune image ou vidéo ne sera inventée par cette interface. Une génération réelle exige un fournisseur, un adaptateur dédié et des identifiants configurés.</p>
-  <section class="grid" aria-label="État des services IA">
-    <article class="card">
-      <span class="badge">Images · indisponible</span>
-      <h2>Générer une image</h2>
-      <p class="muted">À configurer : choix d’un fournisseur et de son modèle, adaptateur API, clé stockée hors du dépôt et validation des coûts avant tout appel payant.</p>
-      <p class="muted">Formats prévus : carré 1:1, portrait 4:5 et paysage 16:9. Aucune génération ni dépense n’est lancée.</p>
-    </article>
-    <article class="card">
-      <span class="badge">Vidéos · indisponible</span>
-      <h2>Créer une vidéo</h2>
-      <p class="muted">À configurer : fournisseur avec API vidéo, adaptateur de tâches asynchrones, suivi d’état et stockage externe adapté aux fichiers volumineux.</p>
-      <p class="muted">Formats prévus : vertical 9:16, carré 1:1 et paysage 16:9. Aucune tâche ou dépense n’est lancée.</p>
-    </article>
+  <header class="page-heading"><p class="eyebrow">Studio créatif</p><h1>Donnez forme à vos idées</h1><p class="page-intro">Le studio est prêt à accueillir des outils de création connectés. Les générations ne sont pas activées : aucun résultat ne sera simulé et aucun fournisseur n’est appelé. Aucune génération ni dépense n’est lancée.</p></header>
+  <div class="studio-banner"><span class="studio-banner-icon"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5v2M10 15.5v2M17.5 10h-2M4.5 10h-2M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4M15.3 15.3l-1.4-1.4M6.1 6.1 4.7 4.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="10" r="3.2" stroke="currentColor" stroke-width="1.5"/></svg></span><div><strong>Fournisseur IA non configuré</strong><p>Pour activer une génération réelle, il faudra choisir un service, sa version de modèle, ses conditions et son coût, puis configurer une clé hors du dépôt.</p></div><span class="badge warning">Indisponible</span></div>
+  <section class="studio-grid">
+    <article class="card studio-card"><div class="studio-card-head"><span class="studio-art"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" stroke="currentColor" stroke-width="1.5"/><circle cx="8.3" cy="9" r="1.7" stroke="currentColor" stroke-width="1.4"/><path d="m4 17 5-4.5 3.2 2.6 2.5-2 5.3 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="badge neutral">Images · indisponible</span></div><h2>Créer un visuel</h2><p class="muted">Les futurs formats seront définis selon le réseau et le placement : carré, portrait et paysage.</p><div class="studio-requirements"><span>Service et modèle image</span><span>Clé de fournisseur configurée</span><span>Contrôle du coût avant génération</span></div><span class="button disabled-button" aria-disabled="true">Génération non configurée</span></article>
+    <article class="card studio-card"><div class="studio-card-head"><span class="studio-art video-art"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="m10 9 5 3-5 3V9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span><span class="badge neutral">Vidéos · indisponible</span></div><h2>Préparer une vidéo</h2><p class="muted">Une génération vidéo demandera une file asynchrone, un suivi d’état et un stockage adapté aux fichiers volumineux.</p><div class="studio-requirements"><span>Service vidéo et modèle compatibles</span><span>Traitement asynchrone supervisé</span><span>Stockage et durée de conservation</span></div><span class="button disabled-button" aria-disabled="true">Génération non configurée</span></article>
   </section>
-  <div class="actions"><a class="button primary" href="{{ url_for('media.library') }}">Ouvrir la bibliothèque multimédia</a></div>
+  <div class="actions"><a class="button" href="{{ url_for('media.library') }}">Ouvrir la médiathèque</a><a class="button" href="{{ url_for('posts.create_post') }}">Créer un brouillon</a></div>
 {% endblock %}
