@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Création multimédia IA — OpenSocial AI{% endblock %}
+{% block content %}
+  <div class="eyebrow">Studio créatif</div>
+  <h1>Création multimédia avec IA</h1>
+  <p class="muted">Aucune image ou vidéo ne sera inventée par cette interface. Une génération réelle exige un fournisseur, un adaptateur dédié et des identifiants configurés.</p>
+  <section class="grid" aria-label="État des services IA">
+    <article class="card">
+      <span class="badge">Images · indisponible</span>
+      <h2>Générer une image</h2>
+      <p class="muted">À configurer : choix d’un fournisseur et de son modèle, adaptateur API, clé stockée hors du dépôt et validation des coûts avant tout appel payant.</p>
+      <p class="muted">Formats prévus : carré 1:1, portrait 4:5 et paysage 16:9. Aucune génération ni dépense n’est lancée.</p>
+    </article>
+    <article class="card">
+      <span class="badge">Vidéos · indisponible</span>
+      <h2>Créer une vidéo</h2>
+      <p class="muted">À configurer : fournisseur avec API vidéo, adaptateur de tâches asynchrones, suivi d’état et stockage externe adapté aux fichiers volumineux.</p>
+      <p class="muted">Formats prévus : vertical 9:16, carré 1:1 et paysage 16:9. Aucune tâche ou dépense n’est lancée.</p>
+    </article>
+  </section>
+  <div class="actions"><a class="button primary" href="{{ url_for('media.library') }}">Ouvrir la bibliothèque multimédia</a></div>
+{% endblock %}
