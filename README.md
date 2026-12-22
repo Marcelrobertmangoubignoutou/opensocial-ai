@@ -1,16 +1,33 @@
 # OpenSocial AI
 
-OpenSocial AI est un projet open source qui vise à aider les créateurs, les entreprises et les associations à préparer et organiser leurs contenus pour les réseaux sociaux.
+**OpenSocial AI vise à réunir la création, la planification et le suivi des publications sur plusieurs réseaux dans un seul espace.** Le dépôt avance vers cette plateforme par étapes vérifiables; il ne prétend pas encore publier sur les réseaux sociaux.
 
-OpenSocial AI propose actuellement un tableau de bord local, un module de brouillons et une bibliothèque multimédia. Vous pouvez créer, consulter, modifier et supprimer des textes, choisir Facebook Pages, X ou Bluesky comme réseau cible, prévisualiser le résultat, importer des photos et vidéos, et associer des médias aux brouillons. Les données sont stockées dans SQLite sous `instance/opensocial.sqlite3`; les fichiers sont sous `instance/uploads` par défaut, hors du dossier statique.
+![Licence MIT](https://img.shields.io/badge/licence-MIT-6658d3) ![Flask](https://img.shields.io/badge/backend-Flask-222) ![Tests](https://github.com/Marcelrobertmangoubignoutou/opensocial-ai/actions/workflows/tests.yml/badge.svg)
 
-Une première file durable de publications et un processus worker séparé sont maintenant présents. Ils gèrent les dates en UTC, les baux de travail, les reprises et le journal des tentatives. Le worker ne marque une cible comme publiée qu’après qu’un connecteur renvoie un identifiant distant confirmé. **Aucun connecteur social ni parcours de connexion n’est encore activé**, donc aucune publication réelle ne peut partir dans cette version.
+## État actuel
 
-La portée produit reste multi-réseaux. Les connecteurs seront ajoutés indépendamment après validation de leurs API, permissions et contraintes; la première cible envisagée est Bluesky OAuth. Le studio IA indique que la génération d’images et de vidéos demande encore un fournisseur choisi, un adaptateur API et des identifiants configurés; aucune génération payante n’est lancée.
+L’interface locale comprend un tableau de bord, un éditeur de brouillons, une médiathèque, un studio IA informatif et des vues de comptes, calendrier et historique. Les pages de calendrier et d’historique lisent les tables de tâches et tentatives; elles restent vides lorsqu’aucune opération réelle n’existe.
 
-## Démarrage sous Windows
+Le moteur contient une file SQLite persistante et un worker séparé. Celui-ci accepte un connecteur enregistré, conserve les tentatives et ne marque la publication comme réussie qu’après réception d’un identifiant distant. **Aucun parcours OAuth ni connecteur de réseau social n’est actuellement actif** : il n’y a donc ni connexion de comptes ni publication réelle. Les pages d’état le signalent.
 
-Dans PowerShell, depuis le dossier du projet :
+Le produit reste multi-réseaux. Les connecteurs seront ajoutés séparément après vérification de l’API, des permissions et des limites de chaque service.
+
+| Plateforme visée | État dans ce dépôt |
+|---|---|
+| Facebook Pages, Instagram, Threads | Non intégré |
+| TikTok, YouTube | Non intégré |
+| X, Bluesky, LinkedIn | Non intégré |
+| Pinterest, Reddit, Telegram | Non intégré |
+
+La création de texte et d’images/vidéos par IA n’est pas activée. Aucune génération payante n’est appelée. Le prototype est à utilisateur unique, local et non prêt pour exposition publique.
+
+## Aperçu
+
+Pour inspecter l’interface localement, démarrez l’application avec les instructions ci-dessous et ouvrez `http://127.0.0.1:5000`. L’interface dispose d’une navigation latérale sur grand écran et d’une navigation horizontale adaptée aux petits écrans. Les états affichés proviennent de la base locale.
+
+## Installation locale
+
+Python 3.11 ou plus récent est recommandé.
 
 ```powershell
 python -m venv .venv
@@ -19,55 +36,57 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Ouvrez ensuite http://127.0.0.1:5000 dans votre navigateur. Le mode debug est désactivé par défaut. Pour l’activer pendant le développement local, lancez d’abord `$env:FLASK_DEBUG = "1"` dans PowerShell, puis `python app.py`. Pour garder les sessions de formulaire valides après un redémarrage, définissez une clé aléatoire dans le terminal avant de lancer le serveur :
+L’application est disponible à `http://127.0.0.1:5000`. Pour une session stable entre redémarrages, configurez une clé forte dans l’environnement du processus :
 
 ```powershell
 $env:OPENSOCIAL_SECRET_KEY = python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Cette version ne comprend pas de comptes ni d’autorisations multi-utilisateur. Gardez le serveur sur votre machine; il n’est pas prêt à être exposé publiquement.
+Les exemples de configuration sont dans [.env.example](.env.example). L’application ne charge pas automatiquement `.env`.
 
-## Tests
+## Tests et vérifications
 
 ```powershell
-python -m pytest
+python -m compileall -q app tests
+python -m pytest -q
 ```
 
-## Fonctionnalités présentes
+GitHub Actions exécute la compilation, les tests et Bandit sur Python 3.11 et 3.14. Pour exécuter le worker localement :
 
-- Création et validation de brouillons pour Facebook Pages, X et Bluesky.
-- Prévisualisation, modification et suppression des brouillons.
-- Importation, aperçu, association et suppression de photos JPG/PNG/WebP et vidéos MP4/MOV/WebM.
-- Contrôle du contenu réel, tailles et dimensions; les images sont réencodées et leurs métadonnées sont retirées.
-- Stockage SQLite local, requêtes SQL paramétrées, échappement HTML automatique et protection CSRF des formulaires.
-- File de publication SQLite, idempotence au niveau d’une cible, reprise progressive et journal de tentatives.
-- Processus worker distinct (`python -m app.worker`), donc l’exécution ne dépend pas du navigateur une fois un connecteur disponible.
-- Aucun connecteur social actif, aucun parcours OAuth, aucune publication réelle ni génération IA.
+```powershell
+python -m app.worker
+```
 
-Les limites média peuvent être ajustées par variables d’environnement, par exemple `OPENSOCIAL_MAX_IMAGE_BYTES` et `OPENSOCIAL_MAX_VIDEO_BYTES`. Le fichier `.env.example` documente les valeurs; l’application lit l’environnement du processus et ne charge pas automatiquement `.env`.
+Le worker nécessite un connecteur réel enregistré par le processus; sans lui, une tâche échoue fermé et suit la politique de reprise. Le lancement du worker seul ne rend pas une publication opérationnelle.
 
-## Structure
+## Architecture
 
-- `app/` : fabrique Flask et modèles de pages.
-- `app/db.py` : connexion SQLite et initialisation du schéma.
-- `app/posts.py` : routes et validation des brouillons.
-- `app/media.py` : validation, stockage et bibliothèque multimédia.
-- `app/platforms/` : contrat indépendant de connecteur social et registre.
-- `app/scheduler.py` et `app/worker.py` : file durable et processus d’exécution.
-- `app/db.py` : tables comptes, cibles, tâches et historique de tentatives.
-- `tests/` : tests automatisés de l’application.
-- `app.py` : point d’entrée pour le démarrage local.
+- `app/__init__.py` — fabrique Flask et enregistrement des pages.
+- `app/posts.py` — validation et gestion des brouillons.
+- `app/media.py` — validation, stockage local et médiathèque.
+- `app/platforms/` — contrat et registre des connecteurs indépendants.
+- `app/scheduler.py`, `app/worker.py` — file durable, reprises, tentatives et exécution hors navigateur.
+- `app/workspace.py` — vues de comptes, calendrier et historique fondées sur l’état enregistré.
+- `app/db.py` — schéma SQLite.
+- `tests/` — tests de pages, médias et file de publication.
+
+SQLite convient au développement local. Une version multiutilisateur et un worker de production demanderont une base adaptée, isolation par utilisateur, stockage de jetons chiffré, supervision du worker et configuration HTTPS.
+
+## Sécurité
+
+La version actuelle ne fournit pas encore de comptes applicatifs ni d’isolation multiutilisateur. Ne l’exposez pas publiquement. Les médias sont stockés hors du dossier statique; les images sont décodées et réencodées, mais les vidéos ne sont pas entièrement analysées par un décodeur. L’état détaillé et les limitations sont décrits dans [SECURITY.md](SECURITY.md).
 
 ## Feuille de route
 
-1. Ajouter les comptes utilisateurs et l’isolation des données avant tout déploiement multiutilisateur.
-2. Ajouter le parcours OAuth AT Protocol et le connecteur Bluesky, puis vérifier les permissions et le retour distant avec tests simulés.
-3. Durcir et déployer la file avec une base de production et un worker supervisé; SQLite convient uniquement au développement local.
-4. Ajouter progressivement les connecteurs Meta, TikTok, YouTube, X, LinkedIn, Threads, Pinterest, Reddit et Telegram selon leurs règles d’accès.
-5. Choisir les fournisseurs d’IA après vérification des coûts et conditions, sans appel payant avant autorisation.
+1. Authentification, isolation des données et protection/chiffrement des jetons.
+2. OAuth et premier connecteur confirmé, avec tests d’intégration simulés et sans post public de test.
+3. Programmation depuis l’interface et calendrier reliés à la file, avec idempotence propre au fournisseur.
+4. Connecteurs Meta, TikTok, YouTube, X, Bluesky, LinkedIn, Threads, Pinterest, Reddit et Telegram selon les accès accordés.
+5. Services IA configurables, avec coût et autorisation explicités avant appel.
+6. Statistiques issues uniquement des API réellement disponibles.
 
-Consultez [CONTRIBUTING.md](CONTRIBUTING.md) pour contribuer et [SECURITY.md](SECURITY.md) pour signaler un problème de sécurité.
+Voir [CONTRIBUTING.md](CONTRIBUTING.md) pour contribuer et [CHANGELOG.md](CHANGELOG.md) pour les changements.
 
 ## Licence
 
-Ce projet est distribué sous licence MIT. Voir [LICENSE](LICENSE).
+OpenSocial AI est distribué sous licence MIT. Voir [LICENSE](LICENSE).
