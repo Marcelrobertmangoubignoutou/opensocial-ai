@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Erreur — OpenSocial AI{% endblock %}
+{% block content %}
+  <div class="eyebrow">Requête refusée</div>
+  <h1>Impossible de traiter cette requête.</h1>
+  <p class="muted">{{ message }}</p>
+  <a class="button" href="{{ url_for('media.library') }}">Retour à la bibliothèque</a>
+{% endblock %}
