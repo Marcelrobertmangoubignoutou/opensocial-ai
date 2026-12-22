@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Historique de publication — OpenSocial AI{% endblock %}
+{% block context_label %}Historique{% endblock %}
+{% block content %}
+  <header class="page-heading"><p class="eyebrow">Suivi d’exécution</p><h1>Historique des publications</h1><p class="page-intro">Chaque ligne vient d’une tentative enregistrée par le worker. Les réponses d’erreur sont limitées et n’incluent pas d’en-têtes de connexion.</p></header>
+  {% if attempts %}
+    <div class="table-wrap"><table><thead><tr><th>Démarrée</th><th>Contenu</th><th>Compte · réseau</th><th>Tentative</th><th>Résultat</th><th>Référence distante</th></tr></thead><tbody>
+      {% for item in attempts %}<tr><td>{{ item.started_at }}</td><td>{{ item.title }}</td><td>{{ item.account_label }}<br><small>{{ platform_names.get(item.platform, item.platform) }}</small></td><td>{{ item.attempt_number }}</td><td><span class="badge {% if item.result == 'succeeded' %}success{% elif item.result == 'failed' %}danger{% elif item.result == 'running' %}warning{% else %}neutral{% endif %}">{{ item.result|capitalize }}</span>{% if item.error_summary %}<div class="table-error">{{ item.error_summary }}</div>{% endif %}</td><td>{{ item.remote_post_id or '—' }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}
+    <div class="empty-state"><span class="empty-icon"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10a7 7 0 1 0 2.1-5M3 4v4h4M10 6v4l2.7 1.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><h3>Aucune tentative enregistrée</h3><p>L’historique sera rempli par le worker lorsqu’une tâche réelle sera exécutée avec un connecteur actif.</p></div>
+  {% endif %}
+{% endblock %}
