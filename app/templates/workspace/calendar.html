@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Calendrier éditorial — OpenSocial AI{% endblock %}
+{% block context_label %}Calendrier éditorial{% endblock %}
+{% block content %}
+  <header class="page-heading"><p class="eyebrow">Planification</p><h1>Calendrier éditorial</h1><p class="page-intro">Les tâches affichées viennent de la file persistante. Il n’y a pas encore de sélecteur de date ni de publication planifiable depuis l’interface.</p></header>
+  {% if publications %}
+    <div class="table-wrap"><table><thead><tr><th>Date prévue · UTC</th><th>Publication</th><th>Compte</th><th>Réseau</th><th>État réel</th></tr></thead><tbody>
+      {% for item in publications %}<tr><td>{{ item.scheduled_at }}</td><td>{{ item.title }}</td><td>{{ item.account_label }}</td><td>{{ platform_names.get(item.platform, item.platform) }}</td><td><span class="badge {% if item.job_status == 'processing' %}warning{% else %}neutral{% endif %}">{{ item.job_status|capitalize }}</span>{% if item.last_error %}<div class="table-error">{{ item.last_error }}</div>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}
+    <div class="empty-state"><span class="empty-icon"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.8" y="4.5" width="14.4" height="12.5" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M6.4 2.8v3.4M13.6 2.8v3.4M3.2 8.1h13.6M6.5 11h2M11.5 11h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><h3>Aucune tâche planifiée</h3><p>Le calendrier restera vide tant qu’aucun compte social n’est autorisé et qu’une tâche n’a pas été programmée dans le système.</p></div>
+  {% endif %}
+{% endblock %}
