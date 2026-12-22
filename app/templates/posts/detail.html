@@ -1,20 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ post.title }} — OpenSocial AI{% endblock %}
+{% block context_label %}Détail du brouillon{% endblock %}
 {% block content %}
-  <div class="eyebrow">Aperçu du brouillon</div>
-  <h1>{{ post.title }}</h1>
-  <div class="meta"><span class="badge">{{ platforms[post.platform] }}</span><span>{{ statuses[post.status] }}</span></div>
-  <article class="card" style="margin-top:22px"><div class="preview-text">{{ post.content }}</div></article>
-  {% if media_items %}<section><h2>Médias associés</h2><div class="grid">
-    {% for item in media_items %}<article class="card">
-      {% if item.media_type == 'image' %}<img class="media-preview" src="{{ url_for('media.file', media_id=item.id) }}" alt="{{ item.original_name }}">
-      {% else %}<video class="media-preview" controls preload="metadata"><source src="{{ url_for('media.file', media_id=item.id) }}" type="{{ item.mime_type }}">Lecture vidéo non disponible.</video>{% endif %}
-      <p>{{ item.original_name }}</p>
-    </article>{% endfor %}
-  </div></section>{% endif %}
-  <p class="muted">Créé {{ post.created_at }} · Modifié {{ post.updated_at }}</p>
-  <div class="actions"><a class="button primary" href="{{ url_for('posts.edit_post', post_id=post.id) }}">Modifier</a>
-    <form method="post" action="{{ url_for('posts.delete_post', post_id=post.id) }}" onsubmit="return confirm('Supprimer ce brouillon ?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="button danger" type="submit">Supprimer le brouillon</button></form>
-    <a class="button" href="{{ url_for('posts.list_posts') }}">Retour à la liste</a>
-  </div>
+  <header class="page-heading"><p class="eyebrow">Détail de publication</p><h1>{{ post.title }}</h1><p class="page-intro">Contenu enregistré localement. Le statut n’indique une publication réelle que si une réponse de plateforme a été confirmée par le worker.</p></header>
+  <div class="detail-layout"><div>
+    <article class="card detail-copy"><div class="detail-meta"><span class="badge">{{ platforms[post.platform] }}</span><span class="badge {% if post.status == 'published' %}success{% elif post.status == 'failed' %}danger{% elif post.status in ['scheduled', 'processing'] %}warning{% else %}neutral{% endif %}">{{ statuses[post.status] }}</span></div><div class="preview-text">{{ post.content }}</div><div class="detail-dates"><span>Créé {{ post.created_at }}</span><span>Modifié {{ post.updated_at }}</span></div></article>
+    {% if media_items %}<section class="section-heading"><div><h2>Médias associés</h2><p>{{ media_items|length }} fichier(s) attaché(s) à ce brouillon.</p></div></section><div class="media-grid">{% for item in media_items %}<article class="card media-card">{% if item.media_type == 'image' %}<img class="media-preview" src="{{ url_for('media.file', media_id=item.id) }}" alt="{{ item.original_name }}">{% else %}<video class="media-preview" controls preload="metadata"><source src="{{ url_for('media.file', media_id=item.id) }}" type="{{ item.mime_type }}">Lecture vidéo non disponible.</video>{% endif %}<h3>{{ item.original_name }}</h3><p class="meta">{{ item.media_type|capitalize }} · {{ item.mime_type }}</p></article>{% endfor %}</div>{% endif %}
+  </div><aside class="card form-aside"><p class="eyebrow">Actions disponibles</p><h2>Gérer ce brouillon</h2><p class="form-help">La modification et la suppression sont disponibles tant qu’il s’agit d’un brouillon.</p><div class="detail-actions"><a class="button primary" href="{{ url_for('posts.edit_post', post_id=post.id) }}">Modifier le brouillon</a><form method="post" action="{{ url_for('posts.delete_post', post_id=post.id) }}" onsubmit="return confirm('Supprimer ce brouillon ?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="button danger" type="submit">Supprimer</button></form></div></aside></div>
 {% endblock %}
