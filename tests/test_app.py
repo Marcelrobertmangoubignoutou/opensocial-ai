@@ -1,5 +1,6 @@
 import re
 import sqlite3
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -17,7 +18,10 @@ def app(tmp_path):
 
 @pytest.fixture
 def client(app):
-    return app.test_client()
+    client = app.test_client()
+    token = form_token(client, "/auth/register")
+    client.post("/auth/register", data={"_csrf_token": token, "email": "test@example.com", "password": "test-password-123"})
+    return client
 
 
 def form_token(client, path="/posts/new"):
@@ -46,27 +50,136 @@ def test_homepage_and_publication_navigation(client):
     assert "/posts" in response.get_data(as_text=True)
 
 
+def test_ai_studio_refuses_generation_without_provider_configuration(client, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    token = form_token(client, "/studio")
+    response = client.post("/studio/generate-text", data={"_csrf_token": token, "prompt": "Écris une publication", "confirm_cost": "yes"})
+    assert response.status_code == 503
+    assert "OPENAI_API_KEY" in response.get_data(as_text=True)
+
+
+def test_ai_studio_requires_explicit_cost_confirmation(client, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    token = form_token(client, "/studio")
+    response = client.post("/studio/generate-text", data={"_csrf_token": token, "prompt": "Écris une publication"})
+    assert response.status_code == 400
+    assert "Confirmez" in response.get_data(as_text=True)
+
+
+def test_platform_variants_are_saved_with_the_post(client, app):
+    create_draft(client, variant_bluesky="Version courte pour Bluesky", variant_linkedin="Version détaillée pour LinkedIn")
+    with sqlite3.connect(app.config["DATABASE"]) as connection:
+        rows = connection.execute("SELECT platform, content FROM post_variants ORDER BY platform").fetchall()
+    assert rows == [("bluesky", "Version courte pour Bluesky"), ("linkedin", "Version détaillée pour LinkedIn")]
+
+
+def test_private_pages_redirect_to_login_and_passwords_are_hashed(app):
+    client = app.test_client()
+    assert client.get("/").status_code == 302
+    assert client.get("/posts").headers["Location"].endswith("/auth/login")
+    token = form_token(client, "/auth/register")
+    response = client.post("/auth/register", data={
+        "_csrf_token": token, "email": "person@example.com", "password": "a-long-test-password"
+    })
+    assert response.status_code == 302
+    with sqlite3.connect(app.config["DATABASE"]) as connection:
+        password_hash = connection.execute("SELECT password_hash FROM users WHERE email = ?", ("person@example.com",)).fetchone()[0]
+    assert password_hash != "a-long-test-password"
+    assert password_hash.startswith("scrypt:")
+
+
+def test_registration_rejects_short_password(app):
+    client = app.test_client()
+    token = form_token(client, "/auth/register")
+    response = client.post("/auth/register", data={"_csrf_token": token, "email": "person@example.com", "password": "short"})
+    assert response.status_code == 400
+    assert client.get("/auth/login").status_code == 200
+
+
 def test_workspace_pages_disclose_missing_integrations_and_empty_real_state(client):
     accounts = client.get("/accounts")
     calendar = client.get("/calendar")
     history = client.get("/history")
 
     assert accounts.status_code == 200
-    assert "Aucun compte n’est connecté" in accounts.get_data(as_text=True)
-    assert "Connecteur non intégré" in accounts.get_data(as_text=True)
+    assert "Aucun compte autorisé" in accounts.get_data(as_text=True)
+    assert "Continuer avec Bluesky" in accounts.get_data(as_text=True)
+    assert "À intégrer" in accounts.get_data(as_text=True)
     assert calendar.status_code == 200
     assert "Aucune tâche planifiée" in calendar.get_data(as_text=True)
     assert history.status_code == 200
     assert "Aucune tentative enregistrée" in history.get_data(as_text=True)
 
 
-def test_post_editor_discloses_single_network_and_non_platform_mock_preview(client):
+def test_post_editor_discloses_platform_and_live_preview(client):
     response = client.get("/posts/new")
     body = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "Un seul réseau peut être sélectionné" in body
-    assert "Il ne reproduit pas le rendu final d’une plateforme." in body
+    assert "Version principale" in body
+    assert "Préparer les variantes par réseau" in body
+    assert "Le rendu final dépend de la plateforme." in body
+
+
+def test_accounts_and_publication_data_are_isolated_per_user(app, client):
+    create_draft(client)
+    other = app.test_client()
+    token = form_token(other, "/auth/register")
+    other.post("/auth/register", data={"_csrf_token": token, "email": "second@example.com", "password": "second-test-password"})
+    assert other.get("/posts/1").status_code == 404
+    assert "Publication de test" not in other.get("/posts").get_data(as_text=True)
+
+
+def test_scheduling_creates_a_durable_real_target_for_an_authorized_account(app, client):
+    with app.app_context():
+        from app.db import get_db
+        db = get_db()
+        db.execute(
+            "INSERT INTO social_accounts (owner_id, platform, platform_account_id, account_label, status, created_at, updated_at) VALUES (1, 'bluesky', 'did:plc:test', 'test.bsky.social', 'connected', 'now', 'now')"
+        )
+        db.commit()
+        account_id = db.execute("SELECT id FROM social_accounts WHERE platform_account_id = 'did:plc:test'").fetchone()[0]
+    scheduled_at = (datetime.now() + timedelta(hours=1)).replace(second=0, microsecond=0).isoformat()
+    response = client.post("/posts/new", data={
+        "_csrf_token": form_token(client), "title": "Envoi planifié", "content": "Message de test",
+        "platform": "bluesky", "intent": "schedule", "account_ids": str(account_id), "scheduled_at": scheduled_at,
+    })
+    assert response.status_code == 302
+    with sqlite3.connect(app.config["DATABASE"]) as connection:
+        post_status, target_status, job_status = connection.execute(
+            "SELECT p.status, t.status, j.status FROM posts p JOIN publication_targets t ON t.post_id = p.id JOIN publication_jobs j ON j.target_id = t.id"
+        ).fetchone()
+    assert (post_status, target_status, job_status) == ("scheduled", "scheduled", "queued")
+
+
+def test_scheduling_refuses_an_account_owned_by_another_user(app, client):
+    other = app.test_client()
+    token = form_token(other, "/auth/register")
+    other.post("/auth/register", data={"_csrf_token": token, "email": "owner@example.com", "password": "owner-test-password"})
+    with app.app_context():
+        from app.db import get_db
+        db = get_db()
+        db.execute("INSERT INTO social_accounts (owner_id, platform, platform_account_id, account_label, status, created_at, updated_at) VALUES (2, 'bluesky', 'did:plc:other', 'other.bsky.social', 'connected', 'now', 'now')")
+        db.commit()
+        account_id = db.execute("SELECT id FROM social_accounts WHERE platform_account_id = 'did:plc:other'").fetchone()[0]
+    response = client.post("/posts/new", data={
+        "_csrf_token": form_token(client), "title": "Refus", "content": "Message",
+        "platform": "bluesky", "intent": "publish_now", "account_ids": str(account_id),
+    })
+    assert response.status_code == 400
+    with sqlite3.connect(app.config["DATABASE"]) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM posts").fetchone()[0] == 0
+
+
+def test_bluesky_oauth_fails_closed_when_token_encryption_key_is_missing(monkeypatch, client, app):
+    monkeypatch.delenv("OPENSOCIAL_TOKEN_ENCRYPTION_KEY", raising=False)
+    response = client.post("/accounts/bluesky/connect", data={
+        "_csrf_token": form_token(client, "/accounts"), "handle": "example.bsky.social"
+    }, follow_redirects=True)
+    assert response.status_code == 200
+    assert "clé de chiffrement" in response.get_data(as_text=True)
+    with sqlite3.connect(app.config["DATABASE"]) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM connection_flows").fetchone()[0] == 0
 
 
 def test_create_draft_persists_to_sqlite_and_preview_escapes_html(app, client):
