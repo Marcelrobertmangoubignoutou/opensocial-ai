@@ -8,4 +8,8 @@ N’incluez pas de mots de passe, de jetons actifs ni de données personnelles d
 
 ## Précautions actuelles
 
-Cette version est un socle de développement local. Elle ne comprend pas encore de comptes utilisateurs, de stockage de jetons sociaux ou de publication vers des plateformes. Ne l’exposez pas comme service public sans revue de sécurité et configuration de production.
+Cette version est un outil de développement local à utilisateur unique. Elle ne comprend pas de comptes, d’isolation entre utilisateurs, de stockage de jetons sociaux ou de publication vers des plateformes. Ne l’exposez pas comme service public.
+
+Les formulaires de brouillon utilisent un jeton CSRF de session; les entrées sont validées avant l’enregistrement SQLite; les requêtes SQL sont paramétrées et les valeurs de modèle sont échappées par Jinja. Ces contrôles ne remplacent pas une authentification ou une revue de sécurité de production.
+
+Les fichiers importés et les services IA ne sont pas encore implémentés. Leur sécurité doit être évaluée avant leur ajout; aucun fichier arbitraire ne doit être accepté et aucune clé de fournisseur ne doit être intégrée au dépôt.
