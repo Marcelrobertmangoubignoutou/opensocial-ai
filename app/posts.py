@@ -48,8 +48,11 @@ def _selected_media(upload_count):
     if len(selected) + upload_count > current_app.config["MEDIA_MAX_PER_POST"]:
         errors["media"] = "Cinq médias maximum peuvent être associés à une publication."
     if selected:
-        placeholders = ",".join("?" for _ in selected)
-        found = get_db().execute(f"SELECT id FROM media WHERE id IN ({placeholders})", selected).fetchall()
+        found = {
+            media_id
+            for media_id in selected
+            if get_db().execute("SELECT id FROM media WHERE id = ?", (media_id,)).fetchone()
+        }
         if len(found) != len(set(selected)):
             errors["media"] = "Un média sélectionné n’existe plus dans la bibliothèque."
     return selected, errors
@@ -173,3 +176,4 @@ def delete_post(post_id):
     get_db().commit()
     flash("Brouillon supprimé.", "success")
     return redirect(url_for("posts.list_posts"))
+
