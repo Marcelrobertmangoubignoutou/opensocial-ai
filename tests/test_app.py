@@ -46,6 +46,29 @@ def test_homepage_and_publication_navigation(client):
     assert "/posts" in response.get_data(as_text=True)
 
 
+def test_workspace_pages_disclose_missing_integrations_and_empty_real_state(client):
+    accounts = client.get("/accounts")
+    calendar = client.get("/calendar")
+    history = client.get("/history")
+
+    assert accounts.status_code == 200
+    assert "Aucun compte n’est connecté" in accounts.get_data(as_text=True)
+    assert "Connecteur non intégré" in accounts.get_data(as_text=True)
+    assert calendar.status_code == 200
+    assert "Aucune tâche planifiée" in calendar.get_data(as_text=True)
+    assert history.status_code == 200
+    assert "Aucune tentative enregistrée" in history.get_data(as_text=True)
+
+
+def test_post_editor_discloses_single_network_and_non_platform_mock_preview(client):
+    response = client.get("/posts/new")
+    body = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Un seul réseau peut être sélectionné" in body
+    assert "Il ne reproduit pas le rendu final d’une plateforme." in body
+
+
 def test_create_draft_persists_to_sqlite_and_preview_escapes_html(app, client):
     response = create_draft(client, title="<script>alert(1)</script>")
     body = response.get_data(as_text=True)
