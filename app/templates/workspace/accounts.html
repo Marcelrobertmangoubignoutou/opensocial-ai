@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Comptes sociaux — OpenSocial AI{% endblock %}
+{% block context_label %}Comptes sociaux{% endblock %}
+{% block content %}
+  <header class="page-heading"><p class="eyebrow">Réseaux sociaux</p><h1>Comptes sociaux</h1><p class="page-intro">Suivez ici l’état des connecteurs et des comptes autorisés. Aucun compte ne peut encore être lié depuis cette version.</p></header>
+  {% if accounts %}
+    <section class="section-heading"><div><h2>Comptes enregistrés</h2><p>État local des connexions enregistrées.</p></div></section>
+    <div class="table-wrap"><table><thead><tr><th>Plateforme</th><th>Compte</th><th>État</th><th>Modifié</th></tr></thead><tbody>
+      {% for account in accounts %}<tr><td>{{ account.platform|capitalize }}</td><td>{{ account.account_label }}</td><td><span class="badge {% if account.status == 'connected' %}success{% elif account.status == 'reconnect_required' %}warning{% else %}neutral{% endif %}">{{ account.status|replace('_', ' ')|capitalize }}</span></td><td>{{ account.updated_at }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}
+    <div class="empty-state"><span class="empty-icon"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="7.1" cy="7" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M2.8 16.2c.4-2.6 2.1-4 4.3-4h.2c2.2 0 3.9 1.4 4.3 4M13.1 5.2a2.8 2.8 0 0 1 0 5.4M14 12.3c1.8.2 2.8 1.5 3.2 3.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><h3>Aucun compte n’est connecté</h3><p>Le parcours OAuth et le stockage sécurisé des autorisations ne sont pas encore implémentés. Aucune plateforme n’est présentée comme connectée.</p></div>
+  {% endif %}
+  <section class="section-heading"><div><h2>État des connecteurs</h2><p>Un connecteur n’apparaît disponible qu’après son enregistrement réel dans le service.</p></div></section>
+  <div class="platform-grid">
+    {% for platform in platforms %}<article class="platform-card"><span class="platform-monogram">{{ platform.name[:1] }}</span><div class="platform-copy"><strong>{{ platform.name }}</strong><small>{% if platform.available %}Connecteur chargé{% else %}Connecteur non intégré{% endif %}</small></div><span class="badge {% if platform.available %}success{% else %}neutral{% endif %}">{% if platform.available %}Disponible{% else %}À intégrer{% endif %}</span></article>{% endfor %}
+  </div>
+{% endblock %}
