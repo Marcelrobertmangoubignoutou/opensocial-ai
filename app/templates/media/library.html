@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Bibliothèque multimédia — OpenSocial AI{% endblock %}
+{% block content %}
+  <div class="eyebrow">Bibliothèque locale</div>
+  <h1>Photos et vidéos</h1>
+  <p class="muted">Les fichiers restent hors du dossier statique et sont servis par une route de l’application. Les fichiers incompatibles ou trop volumineux sont refusés.</p>
+  <form class="card" method="post" action="{{ url_for('media.upload') }}" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label for="media-files">Importer des photos ou des vidéos</label><input id="media-files" name="media_files" type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm" multiple required><p class="muted">JPG, PNG, WebP jusqu’à 10 Mo; MP4, MOV ou WebM jusqu’à 100 Mo. Cinq fichiers maximum par import.</p></div>
+    <button class="button primary" type="submit">Importer les fichiers</button>
+  </form>
+  <h2>Fichiers enregistrés</h2>
+  {% if media_items %}
+    <div class="grid">
+      {% for item in media_items %}
+        <article class="card">
+          {% if item.media_type == 'image' %}<img class="media-preview" src="{{ url_for('media.file', media_id=item.id) }}" alt="Aperçu de {{ item.original_name }}">
+          {% else %}<video class="media-preview" controls preload="metadata"><source src="{{ url_for('media.file', media_id=item.id) }}" type="{{ item.mime_type }}">La lecture vidéo n’est pas disponible dans ce navigateur.</video>{% endif %}
+          <h3>{{ item.original_name }}</h3>
+          <p class="meta"><span class="badge">{{ item.media_type|capitalize }}</span><span>{{ item.mime_type }}</span></p>
+          <p class="muted">{{ (item.size_bytes / 1024)|round(1) }} Ko · Ajouté {{ item.created_at }}</p>
+          <p class="muted">Associé à {{ item.post_count }} publication(s).</p>
+          <form method="post" action="{{ url_for('media.delete', media_id=item.id) }}" onsubmit="return confirm('Supprimer ce média et le retirer de ses brouillons associés ?');">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="button danger" type="submit">Supprimer</button>
+          </form>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}<p class="muted">Aucun média importé.</p>{% endif %}
+{% endblock %}
