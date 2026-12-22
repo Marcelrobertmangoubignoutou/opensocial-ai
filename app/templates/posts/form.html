@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }} — OpenSocial AI{% endblock %}
+{% block content %}
+  <div class="eyebrow">Brouillon</div>
+  <h1>{{ page_title }}</h1>
+  <p class="muted">Enregistrez une version de travail. Ce formulaire ne publie rien sur un réseau social.</p>
+  <form class="card" method="post" novalidate>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label for="title">Titre</label><input id="title" name="title" type="text" maxlength="120" required value="{{ values.title }}" aria-describedby="title-error">{% if errors.title %}<p class="error" id="title-error">{{ errors.title }}</p>{% endif %}</div>
+    <div class="field"><label for="platform">Réseau ciblé</label><select id="platform" name="platform" required aria-describedby="platform-error">{% for key, label in platforms.items() %}<option value="{{ key }}" {% if values.platform == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% if errors.platform %}<p class="error" id="platform-error">{{ errors.platform }}</p>{% endif %}</div>
+    <div class="field"><label for="content">Texte de la publication</label><textarea id="content" name="content" maxlength="10000" required aria-describedby="content-error">{{ values.content }}</textarea>{% if errors.content %}<p class="error" id="content-error">{{ errors.content }}</p>{% endif %}</div>
+    <div class="actions"><button class="button primary" type="submit">Enregistrer le brouillon</button><a class="button" href="{{ url_for('posts.list_posts') }}">Annuler</a></div>
+  </form>
+{% endblock %}
