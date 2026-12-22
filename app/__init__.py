@@ -9,6 +9,7 @@ from flask import Flask, abort, render_template, request, session
 from app.db import init_db
 from app.media import media_bp, studio_bp
 from app.posts import posts_bp
+from app.workspace import workspace_bp
 
 
 def create_app(test_config=None):
@@ -33,6 +34,7 @@ def create_app(test_config=None):
     app.register_blueprint(posts_bp)
     app.register_blueprint(media_bp)
     app.register_blueprint(studio_bp)
+    app.register_blueprint(workspace_bp)
 
     @app.errorhandler(413)
     def request_too_large(_error):
@@ -64,7 +66,13 @@ def create_app(test_config=None):
         posts = get_db().execute(
             "SELECT id, title, platform, status, updated_at FROM posts ORDER BY updated_at DESC LIMIT 5"
         ).fetchall()
-        total = get_db().execute("SELECT COUNT(*) FROM posts WHERE status = 'draft'").fetchone()[0]
-        return render_template("index.html", recent_posts=posts, total_posts=total)
+        db = get_db()
+        totals = {
+            "drafts": db.execute("SELECT COUNT(*) FROM posts WHERE status = 'draft'").fetchone()[0],
+            "scheduled": db.execute("SELECT COUNT(*) FROM publication_jobs WHERE status IN ('queued', 'retry')").fetchone()[0],
+            "published": db.execute("SELECT COUNT(*) FROM publication_targets WHERE status = 'published'").fetchone()[0],
+            "accounts": db.execute("SELECT COUNT(*) FROM social_accounts WHERE status = 'connected'").fetchone()[0],
+        }
+        return render_template("index.html", recent_posts=posts, totals=totals)
 
     return app
