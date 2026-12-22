@@ -8,11 +8,11 @@ N’incluez pas de mots de passe, de jetons actifs ni de données personnelles d
 
 ## Précautions actuelles
 
-Cette version est un outil de développement local à utilisateur unique. Elle ne comprend pas de comptes, d’isolation entre utilisateurs, de stockage de jetons sociaux ou de publication vers des plateformes. Ne l’exposez pas comme service public.
+Cette version reste un outil de développement local à utilisateur unique. Elle n’a pas encore d’inscription, de connexion ni d’isolation des publications entre utilisateurs. Les tables de comptes sociaux ne signifient pas qu’un compte OAuth est connecté : aucun parcours OAuth ni connecteur de publication n’est actif. Ne l’exposez pas comme service public.
 
 Les formulaires utilisent un jeton CSRF de session; les entrées sont validées avant l’enregistrement SQLite; les requêtes SQL sont paramétrées et les valeurs de modèle sont échappées par Jinja. Les médias sont enregistrés hors du dossier statique sous un nom aléatoire et servis avec un type contrôlé et `X-Content-Type-Options: nosniff`. Les images autorisées sont décodées, limitées en dimensions, réencodées et privées de leurs métadonnées. Les vidéos sont limitées en taille et identifiées par leur en-tête de conteneur, mais leur flux complet n’est pas analysé par un décodeur vidéo. Ces contrôles ne remplacent pas une authentification ou une revue de sécurité de production.
 
-Les services IA et les connexions sociales ne sont pas encore implémentés. Leur sécurité doit être évaluée avant leur ajout; aucune clé de fournisseur ne doit être intégrée au dépôt.
+La file durable utilise un verrou transactionnel SQLite, des baux d’exécution, des reprises et un historique. Un worker peut reprendre une tâche après expiration du bail. Sans connecteur réel et mécanisme d’idempotence propre à la plateforme, elle ne garantit pas encore l’absence de doublons distants. Les services IA et les connexions sociales ne sont pas encore implémentés; aucun secret OAuth n’est actuellement stocké. Leur sécurité doit être évaluée avant leur ajout.
 
 ## Avis de dépendance connu
 
