@@ -9,14 +9,13 @@ Ce dépôt contient le premier socle de l’application : une page d’accueil F
 Dans PowerShell, depuis le dossier du projet :
 
 ```powershell
-py -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
 python app.py
 ```
 
-Ouvrez ensuite http://127.0.0.1:5000 dans votre navigateur. La variable d’environnement `OPENSOCIAL_SECRET_KEY` peut être définie avant le démarrage pour remplacer la valeur de développement. Ne publiez jamais le fichier `.env`.
+Ouvrez ensuite http://127.0.0.1:5000 dans votre navigateur. Le mode debug est désactivé par défaut. Pour l’activer pendant le développement local, lancez d’abord `$env:FLASK_DEBUG = "1"` dans PowerShell, puis `python app.py`. La clé `OPENSOCIAL_SECRET_KEY` n’est nécessaire que lorsqu’une fonctionnalité utilisant les sessions sera ajoutée; utilisez alors une valeur secrète et ne la publiez jamais.
 
 ## Tests
 
