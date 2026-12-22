@@ -7,7 +7,7 @@ import uuid
 import warnings
 from datetime import datetime, timezone
 
-from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, session, url_for
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 
@@ -158,7 +158,7 @@ def _sanitize_image(path, expected_format):
             pass
 
 
-def save_uploads(connection, uploads):
+def save_uploads(connection, uploads, owner_id):
     media_ids = []
     stored_names = []
     try:
@@ -168,8 +168,8 @@ def save_uploads(connection, uploads):
             details = _write_and_validate(upload)
             stored_names.append(details["stored_name"])
             cursor = connection.execute(
-                "INSERT INTO media (original_name, stored_name, media_type, mime_type, size_bytes, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (details["original_name"], details["stored_name"], details["media_type"], details["mime_type"], details["size_bytes"], details["sha256"], _now()),
+                "INSERT INTO media (owner_id, original_name, stored_name, media_type, mime_type, size_bytes, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (owner_id, details["original_name"], details["stored_name"], details["media_type"], details["mime_type"], details["size_bytes"], details["sha256"], _now()),
             )
             media_ids.append(cursor.lastrowid)
         return media_ids, stored_names
@@ -180,7 +180,8 @@ def save_uploads(connection, uploads):
 
 def get_media_items():
     return get_db().execute(
-        "SELECT m.*, COUNT(pm.post_id) AS post_count FROM media AS m LEFT JOIN post_media AS pm ON pm.media_id = m.id GROUP BY m.id ORDER BY m.created_at DESC, m.id DESC"
+        "SELECT m.*, COUNT(pm.post_id) AS post_count FROM media AS m LEFT JOIN post_media AS pm ON pm.media_id = m.id WHERE m.owner_id = ? GROUP BY m.id ORDER BY m.created_at DESC, m.id DESC",
+        (session["user_id"],),
     ).fetchall()
 
 
@@ -201,7 +202,7 @@ def upload():
     try:
         connection = get_db()
         with connection:
-            media_ids, _stored = save_uploads(connection, uploads)
+            media_ids, _stored = save_uploads(connection, uploads, session["user_id"])
     except MediaValidationError as error:
         flash(str(error), "error")
         return redirect(url_for("media.library"))
@@ -211,7 +212,7 @@ def upload():
 
 @media_bp.get("/<int:media_id>/file")
 def file(media_id):
-    item = get_db().execute("SELECT stored_name, mime_type FROM media WHERE id = ?", (media_id,)).fetchone()
+    item = get_db().execute("SELECT stored_name, mime_type FROM media WHERE id = ? AND owner_id = ?", (media_id, session["user_id"])).fetchone()
     if item is None:
         abort(404)
     path = media_path(item["stored_name"])
@@ -226,7 +227,7 @@ def file(media_id):
 @media_bp.post("/<int:media_id>/delete")
 def delete(media_id):
     connection = get_db()
-    item = connection.execute("SELECT stored_name FROM media WHERE id = ?", (media_id,)).fetchone()
+    item = connection.execute("SELECT stored_name FROM media WHERE id = ? AND owner_id = ?", (media_id, session["user_id"])).fetchone()
     if item is None:
         abort(404)
     with connection:
@@ -238,4 +239,47 @@ def delete(media_id):
 
 @studio_bp.get("")
 def studio():
-    return render_template("studio.html")
+    return render_template("studio.html", result=None, ai_configured=bool(os.environ.get("OPENAI_API_KEY")))
+
+
+@studio_bp.post("/generate-text")
+def generate_text():
+    """Call OpenAI only after the signed-in user confirms this may incur a charge."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    prompt = request.form.get("prompt", "").strip()
+    mode = request.form.get("mode", "post")
+    model = os.environ.get("OPENAI_MODEL", "gpt-4.1-mini")
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        flash("Génération indisponible : configurez OPENAI_API_KEY dans l’environnement du serveur.", "error")
+        return render_template("studio.html", result=None, ai_configured=False), 503
+    if not request.form.get("confirm_cost"):
+        flash("Confirmez que vous autorisez cet appel au fournisseur, qui peut être facturé.", "error")
+        return render_template("studio.html", result=None, ai_configured=True), 400
+    if not prompt or len(prompt) > 4000:
+        flash("Saisissez une consigne de 1 à 4 000 caractères.", "error")
+        return render_template("studio.html", result=None, ai_configured=True), 400
+    instructions = {
+        "post": "Écris une publication sociale claire, vivante et prête à être relue. Réponds uniquement avec le texte.",
+        "ideas": "Propose cinq idées de publications distinctes et concrètes. Réponds en français avec une liste numérotée.",
+        "script": "Écris un script vidéo court avec une accroche, des indications de scène et une conclusion. Réponds en français.",
+        "adapt": "Adapte le texte fourni pour Bluesky, Instagram, LinkedIn et X avec une version clairement étiquetée pour chaque réseau. Ne prétends pas qu'une connexion à ces services existe.",
+    }
+    payload = json.dumps({"model": model, "instructions": instructions.get(mode, instructions["post"]), "input": prompt, "max_output_tokens": 700}).encode("utf-8")
+    req = urllib.request.Request("https://api.openai.com/v1/responses", data=payload, headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=45) as response:
+            data = json.load(response)
+        result = data.get("output_text")
+        if not result:
+            result = "\n".join(block.get("text", "") for item in data.get("output", []) for block in item.get("content", []) if block.get("type") == "output_text")
+        if not result:
+            raise ValueError("Le fournisseur n’a pas renvoyé de texte exploitable.")
+    except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as error:
+        current_app.logger.warning("AI text generation failed: %s", type(error).__name__)
+        flash("Le fournisseur n’a pas pu terminer la génération. Vérifiez sa configuration et réessayez.", "error")
+        return render_template("studio.html", result=None, ai_configured=True), 502
+    return render_template("studio.html", result=result, ai_configured=True)
