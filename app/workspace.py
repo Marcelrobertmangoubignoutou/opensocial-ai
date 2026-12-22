@@ -1,6 +1,6 @@
 """Read-only workspace pages backed by persisted application state."""
 
-from flask import Blueprint, render_template
+from flask import Blueprint, render_template, session
 
 from app.db import get_db
 from app.platforms.base import registered_platforms
@@ -26,7 +26,7 @@ PLATFORM_NAMES = {
 def accounts():
     accounts = get_db().execute(
         "SELECT id, platform, platform_account_id, account_label, status, updated_at "
-        "FROM social_accounts ORDER BY platform, account_label"
+        "FROM social_accounts WHERE owner_id = ? ORDER BY platform, account_label", (session["user_id"],)
     ).fetchall()
     active_connectors = registered_platforms()
     platforms = [
@@ -43,9 +43,9 @@ def calendar():
         "t.status AS target_status, t.platform, p.title, a.account_label "
         "FROM publication_jobs j JOIN publication_targets t ON t.id = j.target_id "
         "JOIN posts p ON p.id = t.post_id JOIN social_accounts a ON a.id = t.account_id "
-        "WHERE j.status IN ('queued', 'retry', 'processing') "
+        "WHERE a.owner_id = ? AND j.status IN ('queued', 'retry', 'processing') "
         "ORDER BY j.scheduled_at, j.id"
-    ).fetchall()
+    , (session["user_id"],)).fetchall()
     return render_template("workspace/calendar.html", publications=publications, platform_names=PLATFORM_NAMES)
 
 
@@ -57,6 +57,6 @@ def history():
         "FROM publication_attempts pa JOIN publication_jobs j ON j.id = pa.job_id "
         "JOIN publication_targets t ON t.id = j.target_id JOIN posts p ON p.id = t.post_id "
         "JOIN social_accounts a ON a.id = t.account_id "
-        "ORDER BY pa.started_at DESC, pa.id DESC LIMIT 200"
-    ).fetchall()
+        "WHERE a.owner_id = ? ORDER BY pa.started_at DESC, pa.id DESC LIMIT 200"
+    , (session["user_id"],)).fetchall()
     return render_template("workspace/history.html", attempts=attempts, platform_names=PLATFORM_NAMES)
