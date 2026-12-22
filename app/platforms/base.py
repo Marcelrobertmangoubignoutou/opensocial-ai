@@ -35,6 +35,11 @@ def get_connector(platform: str) -> PlatformConnector:
         raise LookupError(f"No enabled connector for platform: {platform}") from error
 
 
+def registered_platforms() -> set[str]:
+    """Return only connectors actually registered by the running process."""
+    return set(_connectors)
+
+
 def clear_connectors() -> None:
     """Clear registrations for isolated tests and worker startup."""
     _connectors.clear()
