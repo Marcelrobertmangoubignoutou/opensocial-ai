@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title }} — OpenSocial AI{% endblock %}
+{% block content %}
+  <div class="eyebrow">Aperçu du brouillon</div>
+  <h1>{{ post.title }}</h1>
+  <div class="meta"><span class="badge">{{ platforms[post.platform] }}</span><span>{{ statuses[post.status] }}</span></div>
+  <article class="card" style="margin-top:22px"><div class="preview-text">{{ post.content }}</div></article>
+  <p class="muted">Créé {{ post.created_at }} · Modifié {{ post.updated_at }}</p>
+  <div class="actions"><a class="button primary" href="{{ url_for('posts.edit_post', post_id=post.id) }}">Modifier</a>
+    <form method="post" action="{{ url_for('posts.delete_post', post_id=post.id) }}" onsubmit="return confirm('Supprimer ce brouillon ?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="button danger" type="submit">Supprimer le brouillon</button></form>
+    <a class="button" href="{{ url_for('posts.list_posts') }}">Retour à la liste</a>
+  </div>
+{% endblock %}
