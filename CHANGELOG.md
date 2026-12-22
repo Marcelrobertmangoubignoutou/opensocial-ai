@@ -4,6 +4,11 @@ Les changements notables seront consignés ici.
 
 ## Non publié
 
+- Refonte responsive du tableau de bord, de l’éditeur, de la médiathèque et du studio, avec états réels et libellés explicites.
+- Ajout des vues de comptes, calendrier et historique, connectées aux données locales et indiquant l’absence de connecteurs actifs.
+- Ajout de tests pour ces vues et pour la prévisualisation honnête de l’éditeur.
+- Ajout d’un workflow GitHub Actions de compilation, tests et analyse Bandit.
+- Complétion des consignes de contribution et précisions sur les limites de sécurité des sessions et de l’hébergement.
 - Ajout du contrat de connecteur multi-réseaux et d’une file durable de publication avec baux, reprises et journal des tentatives.
 - Ajout d’un processus worker indépendant du navigateur et de tests de confirmation, échec, reprise et fuseau horaire.
 - Documentation des limites actuelles : pas encore d’authentification utilisateur, OAuth ni connecteur social opérationnel.
