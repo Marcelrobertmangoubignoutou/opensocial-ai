@@ -4,11 +4,73 @@
   <div class="eyebrow">Brouillon</div>
   <h1>{{ page_title }}</h1>
   <p class="muted">Enregistrez une version de travail. Ce formulaire ne publie rien sur un réseau social.</p>
-  <form class="card" method="post" novalidate>
+  <form class="card" method="post" enctype="multipart/form-data" novalidate>
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <div class="field"><label for="title">Titre</label><input id="title" name="title" type="text" maxlength="120" required value="{{ values.title }}" aria-describedby="title-error">{% if errors.title %}<p class="error" id="title-error">{{ errors.title }}</p>{% endif %}</div>
     <div class="field"><label for="platform">Réseau ciblé</label><select id="platform" name="platform" required aria-describedby="platform-error">{% for key, label in platforms.items() %}<option value="{{ key }}" {% if values.platform == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% if errors.platform %}<p class="error" id="platform-error">{{ errors.platform }}</p>{% endif %}</div>
     <div class="field"><label for="content">Texte de la publication</label><textarea id="content" name="content" maxlength="10000" required aria-describedby="content-error">{{ values.content }}</textarea>{% if errors.content %}<p class="error" id="content-error">{{ errors.content }}</p>{% endif %}</div>
+    <div class="field">
+      <label for="media-files">Ajouter des photos ou une vidéo</label>
+      <input id="media-files" name="media_files" type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm" multiple>
+      <p class="muted">JPG, PNG et WebP jusqu’à 10 Mo; MP4, MOV et WebM jusqu’à 100 Mo. Cinq médias maximum au total.</p>
+      <div id="new-media-preview" class="grid" aria-live="polite"></div>
+      {% if errors.media %}<p class="error" id="media-error">{{ errors.media }}</p>{% endif %}
+    </div>
+    {% if media_items %}
+      <div class="field"><span class="field-label">Choisir dans la bibliothèque multimédia</span>
+        <div class="grid">
+          {% for item in media_items %}
+            <label class="media-choice">
+              <input type="checkbox" name="media_ids" value="{{ item.id }}" {% if item.id in selected_media_ids %}checked{% endif %}>
+              {% if item.media_type == 'image' %}<img class="media-preview" src="{{ url_for('media.file', media_id=item.id) }}" alt="">
+              {% else %}<video class="media-preview" preload="metadata"><source src="{{ url_for('media.file', media_id=item.id) }}" type="{{ item.mime_type }}"></video>{% endif %}
+              <span>{{ item.original_name }}<br><small>{{ item.media_type|capitalize }} · {{ (item.size_bytes / 1024)|round(1) }} Ko</small></span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+    {% else %}<p class="muted">La bibliothèque est vide. Les nouveaux médias seront ajoutés automatiquement lors de l’enregistrement de ce brouillon.</p>{% endif %}
     <div class="actions"><button class="button primary" type="submit">Enregistrer le brouillon</button><a class="button" href="{{ url_for('posts.list_posts') }}">Annuler</a></div>
   </form>
+  <script>
+    const mediaInput = document.getElementById("media-files");
+    const previewArea = document.getElementById("new-media-preview");
+    let previewUrls = [];
+    let selectedFiles = [];
+    const renderPreviews = () => {
+      previewUrls.forEach((url) => URL.revokeObjectURL(url));
+      previewUrls = [];
+      previewArea.replaceChildren();
+      selectedFiles.forEach((file, index) => {
+        const url = URL.createObjectURL(file);
+        previewUrls.push(url);
+        const card = document.createElement("article");
+        card.className = "card";
+        const preview = document.createElement(file.type.startsWith("video/") ? "video" : "img");
+        preview.className = "media-preview";
+        if (preview.tagName === "VIDEO") preview.controls = true;
+        preview.src = url;
+        const name = document.createElement("p");
+        name.className = "muted";
+        name.textContent = file.name;
+        const remove = document.createElement("button");
+        remove.className = "button danger";
+        remove.type = "button";
+        remove.textContent = "Retirer";
+        remove.addEventListener("click", () => {
+          selectedFiles.splice(index, 1);
+          const transfer = new DataTransfer();
+          selectedFiles.forEach((selected) => transfer.items.add(selected));
+          mediaInput.files = transfer.files;
+          renderPreviews();
+        });
+        card.append(preview, name, remove);
+        previewArea.append(card);
+      });
+    };
+    mediaInput.addEventListener("change", () => {
+      selectedFiles = Array.from(mediaInput.files).slice(0, 5);
+      renderPreviews();
+    });
+  </script>
 {% endblock %}
