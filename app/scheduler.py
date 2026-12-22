@@ -35,144 +35,23 @@ def schedule_target(target_id: int, scheduled_at: datetime) -> int:
     if target["status"] in {"processing", "published", "cancelled"}:
         raise ValueError("This publication target cannot be scheduled in its current state.")
     key = f"opensocial-target-{target_id}"
-    with connection:
-        connection.execute(
-            "INSERT INTO publication_jobs (target_id, idempotency_key, scheduled_at, next_attempt_at, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(target_id) DO UPDATE SET "
-            "scheduled_at = excluded.scheduled_at, next_attempt_at = excluded.next_attempt_at, "
-            "status = 'queued', attempts = 0, lease_until = NULL, last_error = NULL, updated_at = excluded.updated_at",
-            (target_id, key, timestamp, timestamp, now, now),
-        )
-        connection.execute(
-            "UPDATE publication_targets SET status = 'scheduled', updated_at = ? WHERE id = ?", (now, target_id)
-        )
-    row = connection.execute("SELECT id FROM publication_jobs WHERE target_id = ?", (target_id,)).fetchone()
-    return row["id"]
-
-
-def _claim_due_job(now: datetime):
-    connection = get_db()
-    now_text = _iso(now)
-    lease_until = _iso(now + timedelta(seconds=LEASE_SECONDS))
-    connection.execute("BEGIN IMMEDIATE")
-    try:
-        row = connection.execute(
-            "SELECT j.*, t.post_id, t.account_id, t.platform, p.content, a.platform_account_id, "
-            "a.account_label, a.status AS account_status, a.token_ciphertext "
-            "FROM publication_jobs j JOIN publication_targets t ON t.id = j.target_id "
-            "JOIN posts p ON p.id = t.post_id JOIN social_accounts a ON a.id = t.account_id "
-            "WHERE ((j.status IN ('queued', 'retry') AND j.next_attempt_at <= ?) "
-            "OR (j.status = 'processing' AND j.lease_until <= ?)) "
-            "ORDER BY j.next_attempt_at, j.id LIMIT 1",
-            (now_text, now_text),
-        ).fetchone()
-        if row is None:
-            connection.commit()
-            return None
-        if row["status"] == "processing":
-            connection.execute(
-                "UPDATE publication_attempts SET finished_at = ?, result = 'retry', "
-                "error_summary = 'Worker lease expired before confirmation.' "
-                "WHERE job_id = ? AND result = 'running'",
-                (now_text, row["id"]),
-            )
-        attempt = row["attempts"] + 1
-        connection.execute(
-            "UPDATE publication_jobs SET status = 'processing', attempts = ?, lease_until = ?, updated_at = ? WHERE id = ?",
-            (attempt, lease_until, now_text, row["id"]),
-        )
-        connection.execute(
-            "UPDATE publication_targets SET status = 'processing', updated_at = ? WHERE id = ?",
-            (now_text, row["target_id"]),
-        )
-        connection.execute(
-            "INSERT INTO publication_attempts (job_id, attempt_number, started_at, result) VALUES (?, ?, ?, 'running')",
-            (row["id"], attempt, now_text),
-        )
-        connection.commit()
-        return dict(row) | {"attempt_number": attempt}
-    except Exception:
-        connection.rollback()
-        raise
-
-
-def _summary(error: Exception) -> str:
-    # Never persist response headers, token values, or complete HTTP bodies.
-    message = " ".join(str(error).split())
-    message = re.sub(r"(?i)\b(?:bearer|dpop)\s+[A-Za-z0-9._~+/-]+=*", "[redacted]", message)
-    message = re.sub(r"(?i)(access_token|refresh_token|client_secret|authorization)\s*[:=]\s*[^\s,;]+", r"\1=[redacted]", message)
-    return f"{type(error).__name__}: {message[:300]}"
-
-
-def run_once(now: datetime | None = None) -> bool:
-    """Run one due job; return False when the durable queue is empty."""
-    now = now or datetime.now(timezone.utc)
-    job = _claim_due_job(now)
-    if job is None:
-        return False
-    connection = get_db()
-    finished = _iso(datetime.now(timezone.utc))
-    try:
-        if job["account_status"] != "connected":
-            raise RuntimeError("The social account needs to be reconnected.")
-        connector = get_connector(job["platform"])
-        account = {
-            "id": job["account_id"],
-            "platform_account_id": job["platform_account_id"],
-            "account_label": job["account_label"],
-            "token_ciphertext": job["token_ciphertext"],
-        }
-        result = connector.publish(
-            account=account,
-            content=job["content"],
-            idempotency_key=job["idempotency_key"],
-        )
-        if not isinstance(result, PublishResult) or not result.remote_post_id:
-            raise RuntimeError("Connector did not return a confirmed remote post ID.")
-    except Exception as error:
-        error_summary = _summary(error)
-        terminal = job["attempt_number"] >= MAX_ATTEMPTS
-        next_time = _iso(now + timedelta(seconds=min(3600, 30 * (2 ** (job["attempt_number"] - 1)))))
-        status = "failed" if terminal else "retry"
-        with connection:
-            connection.execute(
-                "UPDATE publication_jobs SET status = ?, next_attempt_at = ?, lease_until = NULL, last_error = ?, updated_at = ? WHERE id = ?",
-                (status, next_time, error_summary, finished, job["id"]),
-            )
-            connection.execute(
-                "UPDATE publication_targets SET status = ?, updated_at = ? WHERE id = ?",
-                ("failed" if terminal else "scheduled", finished, job["target_id"]),
-            )
-            connection.execute(
-                "UPDATE publication_attempts SET finished_at = ?, result = ?, error_summary = ? WHERE job_id = ? AND attempt_number = ?",
-                (finished, status, error_summary, job["id"], job["attempt_number"]),
-            )
-        return True
-
-    with connection:
-        connection.execute(
-            "UPDATE publication_jobs SET status = 'succeeded', lease_until = NULL, last_error = NULL, remote_post_id = ?, updated_at = ? WHERE id = ?",
-            (result.remote_post_id, finished, job["id"]),
-        )
-        connection.execute(
-            "UPDATE publication_targets SET status = 'published', remote_post_id = ?, updated_at = ? WHERE id = ?",
-            (result.remote_post_id, finished, job["target_id"]),
-        )
-        connection.execute(
-            "UPDATE publication_attempts SET finished_at = ?, result = 'succeeded', remote_post_id = ? WHERE job_id = ? AND attempt_number = ?",
-            (finished, result.remote_post_id, job["id"], job["attempt_number"]),
-        )
-    return True
-
-
-def run_forever(poll_seconds: float = 2.0) -> None:
-    """Run as a dedicated process; the browser is not involved in execution."""
-    import time
-    from flask import current_app
-
-    app = current_app._get_current_object()
-    while True:
-        with app.app_context():
-            handled = run_once()
-        if not handled:
-            time.sleep(poll_seconds)
+    with con…14150 tokens truncated…4M13.1 5.2a2.8 2.8 0 0 1 0 5.4M14 12.3c1.8.2 2.8 1.5 3.2 3.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Comptes sociaux</a>
+            <a class="nav-link" href="{{ url_for('studio.studio') }}" {% if request.endpoint == 'studio.studio' %}aria-current="page"{% endif %}><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m10 2.7 1.7 4.4 4.4 1.7-4.4 1.7-1.7 4.4-1.7-4.4-4.4-1.7 4.4-1.7L10 2.7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m15.8 13.2.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7.7-1.7Z" fill="currentColor"/></svg>Studio IA</a>
+          </div></div>
+        </nav>
+        <div class="sidebar-spacer"></div>
+        <div class="connection-note"><div class="connection-head"><span class="connection-dot"></span>{% if connected_accounts %}{{ connected_accounts }} compte(s) autorisé(s){% else %}Connectez un compte social{% endif %}</div><p>Bluesky utilise une autorisation OAuth réelle. Les autres plateformes restent en attente de connecteurs.</p></div>
+        {% if current_user %}<div class="account-panel"><strong>{{ current_user.email }}</strong><div class="account-actions"><a href="{{ url_for('auth.settings') }}">Paramètres</a><form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button type="submit">Déconnexion</button></form></div></div>{% endif %}
+        <div class="sidebar-foot">OpenSocial AI · espace privé</div>
+      </aside>
+      <section class="main-panel">
+        <header class="topbar"><div class="topbar-context"><strong>OpenSocial AI</strong><span class="topbar-dot"></span><span>{% block context_label %}Espace de travail{% endblock %}</span></div><span class="local-badge"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 8h11M8 2c1.4 1.6 2.1 3.6 2.1 6S9.4 12.4 8 14M8 2C6.6 3.6 5.9 5.6 5.9 8s.7 4.4 2.1 6" stroke="currentColor" stroke-width="1.2"/></svg>Instance locale · espace privé</span></header>
+        <main class="main-content">
+          {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="flash {{ category }}" role="status">{{ message }}</div>{% endfor %}{% endwith %}
+          {% block content %}{% endblock %}
+          <footer>OpenSocial AI · {{ connected_accounts }} compte(s) social(aux) autorisé(s). Les publications restent en attente de confirmation réelle du fournisseur.</footer>
+        </main>
+      </section>
+    </div>
+  </body>
+</html>
