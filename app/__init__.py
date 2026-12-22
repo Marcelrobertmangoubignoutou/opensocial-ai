@@ -7,6 +7,7 @@ from hmac import compare_digest
 from flask import Flask, abort, render_template, request, session
 
 from app.db import init_db
+from app.media import media_bp, studio_bp
 from app.posts import posts_bp
 
 
@@ -15,6 +16,12 @@ def create_app(test_config=None):
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("OPENSOCIAL_SECRET_KEY") or secrets.token_hex(32),
         DATABASE=os.environ.get("OPENSOCIAL_DATABASE", os.path.join(app.instance_path, "opensocial.sqlite3")),
+        MEDIA_STORAGE_DIR=os.environ.get("OPENSOCIAL_MEDIA_DIR", os.path.join(app.instance_path, "uploads")),
+        MEDIA_MAX_IMAGE_BYTES=int(os.environ.get("OPENSOCIAL_MAX_IMAGE_BYTES", 10 * 1024 * 1024)),
+        MEDIA_MAX_VIDEO_BYTES=int(os.environ.get("OPENSOCIAL_MAX_VIDEO_BYTES", 100 * 1024 * 1024)),
+        MEDIA_MAX_IMAGE_PIXELS=int(os.environ.get("OPENSOCIAL_MAX_IMAGE_PIXELS", 40_000_000)),
+        MEDIA_MAX_PER_POST=int(os.environ.get("OPENSOCIAL_MAX_MEDIA_PER_POST", 5)),
+        MAX_CONTENT_LENGTH=int(os.environ.get("OPENSOCIAL_MAX_REQUEST_BYTES", 110 * 1024 * 1024)),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
     )
@@ -24,6 +31,12 @@ def create_app(test_config=None):
     os.makedirs(app.instance_path, exist_ok=True)
     init_db(app)
     app.register_blueprint(posts_bp)
+    app.register_blueprint(media_bp)
+    app.register_blueprint(studio_bp)
+
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        return render_template("error.html", message="Le téléversement dépasse la taille maximale autorisée."), 413
 
     @app.context_processor
     def inject_csrf_token():
@@ -49,7 +62,7 @@ def create_app(test_config=None):
         from app.db import get_db
 
         posts = get_db().execute(
-            "SELECT id, title, platform, status, updated_at FROM posts WHERE status = 'draft' ORDER BY updated_at DESC LIMIT 5"
+            "SELECT id, title, platform, status, updated_at FROM posts ORDER BY updated_at DESC LIMIT 5"
         ).fetchall()
         total = get_db().execute("SELECT COUNT(*) FROM posts WHERE status = 'draft'").fetchone()[0]
         return render_template("index.html", recent_posts=posts, total_posts=total)
